@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pickleball Pro Tournament Manager</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Prompt', sans-serif; }
+        
+        /* CSS สำหรับการพรินต์ */
+        @media print {
+            body { background: white !important; color: black !important; }
+            .no-print, nav, button, input[type="file"], .bg-gray-800 { 
+                display: none !important; 
+                background: transparent !important;
+                border: none !important;
+                box-shadow: none !important;
+            }
+            .print-only { display: block !important; }
+            .tab-content { display: block !important; }
+            #content-players, .manual-form { display: none !important; }
+            #leaderboard-body tr { color: black !important; border-bottom: 1px solid #ccc !important; }
+            .bg-gray-900, .bg-gray-800, .bg-emerald-900\/30 { background: white !important; color: black !important; border: 1px solid #ddd !important; }
+            * { text-shadow: none !important; }
+            h2, h3, p, span, td, th { color: black !important; }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen">
+
+    <nav class="bg-gray-800 border-b border-gray-700 sticky top-0 z-50 px-4 py-3 no-print">
+        <div class="max-w-7xl mx-auto flex flex-wrap justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <div class="bg-emerald-500 text-gray-900 p-2 rounded-lg font-bold text-xl tracking-wider">
+                    <i class="fa-solid fa-table-tennis-paddle-ball"></i>
+                </div>
+                <span class="text-xl font-bold text-white tracking-tight">PICKLEBALL <span class="text-emerald-400">PRO</span></span>
+            </div>
+            
+            <div class="flex space-x-1 mt-2 sm:mt-0">
+                <button onclick="switchTab('dashboard')" class="tab-btn px-4 py-2 rounded-lg font-medium text-sm transition bg-emerald-500 text-gray-900" id="tab-dashboard">
+                    <i class="fa-solid fa-chart-pie mr-1"></i> ภาพรวม & อันดับ
+                </button>
+                <button onclick="switchTab('players')" class="tab-btn px-4 py-2 rounded-lg font-medium text-sm transition text-gray-400 hover:text-white" id="tab-players">
+                    <i class="fa-solid fa-users mr-1"></i> ผู้เล่น & สนาม
+                </button>
+                <button onclick="switchTab('matches')" class="tab-btn px-4 py-2 rounded-lg font-medium text-sm transition text-gray-400 hover:text-white" id="tab-matches">
+                    <i class="fa-solid fa-list-check mr-1"></i> ตารางแข่งขัน
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto p-4 sm:p-6">
+
+        <section id="content-dashboard" class="tab-content">
+            <div class="flex flex-wrap gap-3 justify-end mb-4 no-print">
+                <button onclick="window.print()" class="bg-blue-600 hover:bg-blue-500 text-white font-medium px-4 py-2 rounded-lg text-sm transition shadow-md">
+                    <i class="fa-solid fa-print mr-1"></i> พิมพ์ / Save PDF
+                </button>
+                <button onclick="exportData()" class="bg-gray-700 hover:bg-gray-600 text-white font-medium px-4 py-2 rounded-lg text-sm transition shadow-md">
+                    <i class="fa-solid fa-download mr-1"></i> สำรองข้อมูล
+                </button>
+                <label class="bg-gray-700 hover:bg-gray-600 text-white font-medium px-4 py-2 rounded-lg text-sm transition shadow-md cursor-pointer">
+                    <i class="fa-solid fa-upload mr-1"></i> โหลดข้อมูล
+                    <input type="file" accept=".json" onchange="importData(event)" class="hidden">
+                </label>
+            </div>
+
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                <div class="bg-gray-800 border border-gray-700 rounded-xl p-4 shadow-md">
+                    <p class="text-gray-400 text-xs font-medium uppercase tracking-wider">ผู้เล่นทั้งหมด</p>
+                    <p class="text-2xl font-bold text-emerald-400 mt-1" id="stat-players">0</p>
+                </div>
+                <div class="bg-gray-800 border border-gray-700 rounded-xl p-4 shadow-md">
+                    <p class="text-gray-400 text-xs font-medium uppercase tracking-wider">สนามใช้งาน</p>
+                    <p class="text-2xl font-bold text-cyan-400 mt-1" id="stat-courts">0</p>
+                </div>
+                <div class="bg-gray-800 border border-gray-700 rounded-xl p-4 shadow-md">
+                    <p class="text-gray-400 text-xs font-medium uppercase tracking-wider">แมตช์ทั้งหมด</p>
+                    <p class="text-2xl font-bold text-amber-400 mt-1" id="stat-total-matches">0</p>
+                </div>
+                <div class="bg-gray-800 border border-gray-700 rounded-xl p-4 shadow-md">
+                    <p class="text-gray-400 text-xs font-medium uppercase tracking-wider">แข่งเสร็จสิ้น</p>
+                    <p class="text-2xl font-bold text-indigo-400 mt-1" id="stat-done-matches">0</p>
+                </div>
+            </div>
+
+            <div class="bg-gray-800 border border-gray-700 rounded-xl shadow-xl overflow-hidden mb-8">
+                <div class="px-5 py-4 border-b border-gray-700 flex justify-between items-center bg-gray-850">
+                    <h2 class="text-lg font-semibold text-white flex items-center">
+                        <i class="fa-solid fa-trophy text-amber-400 mr-2"></i> อันดับผู้เล่น (Leaderboard)
+                    </h2>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-gray-750 text-gray-400 text-xs font-medium uppercase border-b border-gray-700">
+                                <th class="py-3 px-4 text-center w-16">อันดับ</th>
+                                <th class="py-3 px-4 min-w-[200px]">รายชื่อผู้เล่น</th>
+                                <th class="py-3 px-4 text-center">แข่ง</th>
+                                <th class="py-3 px-4 text-center">ชนะ</th>
+                                <th class="py-3 px-4 text-center">แพ้</th>
+                                <th class="py-3 px-4 text-center">Win %</th>
+                                <th class="py-3 px-4 text-center">+/-</th>
+                                <th class="py-3 px-4 text-center">แต้มทำได้</th>
+                            </tr>
+                        </thead>
+                        <tbody id="leaderboard-body" class="divide-y divide-gray-750 text-sm">
+                            </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section id="content-players" class="tab-content hidden">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-gray-800 border border-gray-700 rounded-xl p-5 shadow-lg">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-lg font-semibold text-white flex items-center">
+                            <i class="fa-solid fa-user-plus text-emerald-400 mr-2"></i> จัดการผู้เล่น
+                        </h2>
+                        <button onclick="clearAllPlayers()" class="text-xs bg-red-500/10 text-red-400 hover:bg-red-500/20 border border-red-500/30 px-3 py-1.5 rounded-lg transition font-medium">
+                            <i class="fa-solid fa-trash-can mr-1"></i> ล้างผู้เล่นทั้งหมด
+                        </button>
+                    </div>
+                    
+                    <div class="flex gap-2 mb-4">
+                        <input type="text" id="playerNameInput" placeholder="กรอกชื่อผู้เล่น" class="flex-1 bg-gray-900 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-emerald-500 text-white">
+                        <button onclick="addPlayer()" class="bg-emerald-500 hover:bg-emerald-600 text-gray-900 font-semibold px-4 py-2 rounded-lg transition">
+                            เพิ่ม
+                        </button>
+                    </div>
+                    <div class="border border-gray-700 rounded-lg overflow-hidden max-h-96 overflow-y-auto">
+                        <ul id="playerList" class="divide-y divide-gray-700"></ul>
+                    </div>
+                </div>
+
+                <div class="bg-gray-800 border border-gray-700 rounded-xl p-5 shadow-lg">
+                    <h2 class="text-lg font-semibold mb-4 text-white flex items-center">
+                        <i class="fa-solid fa-map-location-dot text-cyan-400 mr-2"></i> จำนวนสนามแข่งขัน
+                    </h2>
+                    <div class="flex items-center space-x-4 p-4 bg-gray-900 rounded-lg border border-gray-700 mb-4">
+                        <span class="text-sm font-medium text-gray-300">สนามเปิดใช้งาน:</span>
+                        <div class="flex items-center space-x-2">
+                            <button onclick="adjustCourt(-1)" class="w-10 h-10 bg-gray-700 hover:bg-gray-600 rounded-lg font-bold flex items-center justify-center text-lg">-</button>
+                            <span id="courtCountDisplay" class="text-xl font-bold text-white w-12 text-center">2</span>
+                            <button onclick="adjustCourt(1)" class="w-10 h-10 bg-gray-700 hover:bg-gray-600 rounded-lg font-bold flex items-center justify-center text-lg">+</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="content-matches" class="tab-content hidden">
+            <div class="bg-gray-800 border border-gray-700 rounded-xl p-4 mb-6 shadow-md flex flex-wrap gap-4 items-center justify-between no-print">
+                <div>
+                    <h2 class="text-lg font-bold text-white">ตารางการจัดตาราง & บันทึกคะแนน</h2>
+                    <p class="text-xs text-gray-400">อัลกอริทึม: <span class="text-emerald-400 font-semibold">คู่ไม่ซ้ำหน้า + จำกัด 9 เกม + แข่งเท่ากัน 100%</span></p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="generateTournament()" class="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-gray-900 font-bold px-4 py-2 rounded-lg text-sm transition shadow-md">
+                        <i class="fa-solid fa-wand-magic-sparkles mr-1.5"></i> สุ่มจัดตารางอัตโนมัติ
+                    </button>
+                    <button onclick="clearAllMatches()" class="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 font-medium px-4 py-2 rounded-lg text-sm transition">
+                        <i class="fa-solid fa-trash-can mr-1.5"></i> ล้างทัวร์นาเมนต์
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+                <div class="bg-gray-800 border border-gray-700 rounded-xl p-5 shadow-lg lg:sticky lg:top-24 manual-form no-print">
+                    <h3 class="text-md font-semibold text-white mb-4 flex items-center">
+                        <i class="fa-solid fa-plus-circle text-emerald-400 mr-2"></i> เพิ่มแมตช์ด้วยตัวเอง
+                    </h3>
+                    <div class="space-y-3 text-xs">
+                        <div class="grid grid-cols-2 gap-2">
+                            <div><label class="block text-gray-400 mb-1">ทีม 1 - A</label><select id="m-p1" class="w-full bg-gray-900 border border-gray-600 rounded-lg p-2 text-white text-xs"></select></div>
+                            <div><label class="block text-gray-400 mb-1">ทีม 1 - B</label><select id="m-p2" class="w-full bg-gray-900 border border-gray-600 rounded-lg p-2 text-white text-xs"></select></div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div><label class="block text-gray-400 mb-1">ทีม 2 - A</label><select id="m-o1" class="w-full bg-gray-900 border border-gray-600 rounded-lg p-2 text-white text-xs"></select></div>
+                            <div><label class="block text-gray-400 mb-1">ทีม 2 - B</label><select id="m-o2" class="w-full bg-gray-900 border border-gray-600 rounded-lg p-2 text-white text-xs"></select></div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div><label class="block text-gray-400 mb-1">รอบ (Round)</label><input type="number" id="m-round" value="1" min="1" class="w-full bg-gray-900 border border-gray-600 rounded-lg p-2 text-white text-xs"></div>
+                            <div><label class="block text-gray-400 mb-1">สนาม (Court)</label><input type="number" id="m-court" value="1" min="1" class="w-full bg-gray-900 border border-gray-600 rounded-lg p-2 text-white text-xs"></div>
+                        </div>
+                        <button onclick="addManualMatch()" class="w-full bg-gray-700 hover:bg-gray-600 text-emerald-400 border border-emerald-500/30 font-semibold py-2.5 rounded-lg transition mt-2">
+                            บันทึกเพิ่มแมตช์
+                        </button>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-2 space-y-4" id="matchListContainer"></div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        let appState = {
+            players: [],
+            courts: 2,
+            matches: []
+        };
+
+        function initApp() {
+            const savedState = localStorage.getItem('pickleball_pro_state');
+            if (savedState) {
+                try {
+                    const parsed = JSON.parse(savedState);
+                    appState.players = parsed.players || [];
+                    appState.courts = parsed.courts || 2;
+                    appState.matches = parsed.matches || [];
+                } catch(e) {}
+            }
+            document.getElementById('courtCountDisplay').innerText = appState.courts;
+            renderPlayers();
+            renderMatches();
+            renderLeaderboard();
+            updateStats();
+            updateManualDropdowns();
+        }
+
+        function saveState() {
+            localStorage.setItem('pickleball_pro_state', JSON.stringify(appState));
+            updateStats();
+            renderLeaderboard();
+        }
+
+        function exportData() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(appState));
+            const dlAnchorElem = document.createElement('a');
+            dlAnchorElem.setAttribute("href", dataStr);
+            const dateStr = new Date().toISOString().split('T')[0];
+            dlAnchorElem.setAttribute("download", `PB_Tournament_${dateStr}.json`);
+            dlAnchorElem.click();
+        }
+
+        function importData(event) {
+            const file = event.target.files[0];
+            if(!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const loadedState = JSON.parse(e.target.result);
+                    if(loadedState.players && Array.isArray(loadedState.matches)) {
+                        appState = loadedState;
+                        saveState();
+                        initApp();
+                        alert('โหลดข้อมูลสำรองเข้าสู่ระบบสำเร็จ!');
+                    } else {
+                        alert('ไฟล์ข้อมูลไม่ถูกต้องครับ');
+                    }
+                } catch(err) { alert('เกิดข้อผิดพลาดในการอ่านไฟล์'); }
+            };
+            reader.readAsText(file);
+        }
+
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.tab-btn').forEach(el => {
+                el.classList.remove('bg-emerald-500', 'text-gray-900');
+                el.classList.add('text-gray-400', 'hover:text-white');
+            });
+            document.getElementById(`content-${tabName}`).classList.remove('hidden');
+            const activeBtn = document.getElementById(`tab-${tabName}`);
+            activeBtn.classList.remove('text-gray-400', 'hover:text-white');
+            activeBtn.classList.add('bg-emerald-500', 'text-gray-900');
+            if(tabName === 'matches') updateManualDropdowns();
+        }
+
+        function addPlayer() {
+            const input = document.getElementById('playerNameInput');
+            const name = input.value.trim();
+            if(!name) return;
+            if(appState.players.includes(name)) { alert('ชื่อซ้ำครับ'); return; }
+            appState.players.push(name);
+            input.value = '';
+            saveState(); renderPlayers(); updateManualDropdowns();
+        }
+
+        function removePlayer(name) {
+            if(!confirm(`ลบ ${name}?`)) return;
+            appState.players = appState.players.filter(p => p !== name);
+            saveState(); renderPlayers(); updateManualDropdowns();
+        }
+
+        function clearAllPlayers() {
+            if(!confirm('คุณต้องการลบรายชื่อผู้เล่น "ทั้งหมด" ออกจากระบบใช่หรือไม่?')) return;
+            appState.players = [];
+            saveState();
+            renderPlayers();
+            updateManualDropdowns();
+        }
+
+        function renderPlayers() {
+            const container = document.getElementById('playerList');
+            if(appState.players.length === 0) {
+                container.innerHTML = `<li class="p-4 text-center text-sm text-gray-500">ยังไม่มีผู้เล่นในระบบ</li>`;
+                return;
+            }
+            container.innerHTML = appState.players.map(player => `
+                <li class="flex justify-between items-center py-2 px-4 text-sm hover:bg-gray-750 transition">
+                    <span class="text-white">${player}</span>
+                    <button onclick="removePlayer('${player}')" class="text-red-400 p-1"><i class="fa-solid fa-trash-can"></i></button>
+                </li>
+            `).join('');
+        }
+
+        function adjustCourt(val) {
+            appState.courts = Math.max(1, appState.courts + val);
+            document.getElementById('courtCountDisplay').innerText = appState.courts;
+            saveState();
+        }
+
+        // ==================== NEW GENERATOR ====================
+        function generateTournament() {
+            let players = [...appState.players];
+            let N = players.length;
+            if(N < 4) { alert('ต้องใช้ผู้เล่น 4 คนขึ้นไปครับ'); return; }
+
+            // 1. หาโควตาเป้าหมาย (max 9 หรือ N-1)
+            let maxAllowed = Math.min(N - 1, 9);
+            
+            // 2. ปรับตัวเลขโควตาให้หารจำนวนที่นั่ง (4) ลงตัว เพื่อให้ "ทุกคน" แข่งเท่ากันเป๊ะ
+            let targetG = maxAllowed;
+            while ((N * targetG) % 4 !== 0 && targetG > 0) {
+                targetG--;
+            }
+
+            if (targetG === 0) {
+                alert('ไม่สามารถคำนวณรอบที่ทุกคนเล่นเท่ากันได้ เนื่องจากจำนวนคนไม่ลงตัว'); 
+                return; 
+            }
+
+            let bestMatches = null;
+            let totalMatches = (N * targetG) / 4;
+            
+            // พยายามสุ่มจัดตาราง (Monte Carlo) สูงสุด 500 รอบ เพื่อจับคู่แบบ "ไม่ให้ซ้ำหน้า"
+            for (let attempt = 0; attempt < 500; attempt++) {
+                let gamesPlayed = {};
+                let partners = {};
+                players.forEach(p => { gamesPlayed[p] = 0; partners[p] = new Set(); });
+                let matches = [];
+                let success = true;
+
+                for (let m = 0; m < totalMatches; m++) {
+                    let available = players.filter(p => gamesPlayed[p] < targetG);
+                    available.sort(() => Math.random() - 0.5); // สุ่มลำดับ
+                    available.sort((a,b) => gamesPlayed[a] - gamesPlayed[b]); // คัดคนที่ได้เล่นน้อยก่อน
+
+                    let found = false;
+                    for(let i=0; i<available.length-3 && !found; i++){
+                        for(let j=i+1; j<available.length-2 && !found; j++){
+                            for(let k=j+1; k<available.length-1 && !found; k++){
+                                for(let l=k+1; l<available.length && !found; l++){
+                                    let pA = available[i], pB = available[j], pC = available[k], pD = available[l];
+                                    
+                                    // 3 รูปแบบการจับคู่จาก 4 คน
+                                    let configs = [
+                                        [[pA, pB], [pC, pD]],
+                                        [[pA, pC], [pB, pD]],
+                                        [[pA, pD], [pB, pC]]
+                                    ];
+                                    configs.sort(() => Math.random() - 0.5);
+
+                                    for (let config of configs) {
+                                        let t1 = config[0], t2 = config[1];
+                                        // ตรวจสอบว่าคู่นี้เคยจับคู่กันไปแล้วหรือยัง
+                                        if (!partners[t1[0]].has(t1[1]) && !partners[t2[0]].has(t2[1])) {
+                                            matches.push({ p1: t1[0], p2: t1[1], o1: t2[0], o2: t2[1] });
+                                            partners[t1[0]].add(t1[1]); partners[t1[1]].add(t1[0]);
+                                            partners[t2[0]].add(t2[1]); partners[t2[1]].add(t2[0]);
+                                            gamesPlayed[pA]++; gamesPlayed[pB]++; gamesPlayed[pC]++; gamesPlayed[pD]++;
+                                            found = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (!found) { success = false; break; }
+                }
+                if (success) { bestMatches = matches; break; }
+            }
+
+            // Fallback: ถ้าหาแบบไม่ซ้ำคู่เลยไม่ได้ใน 500 รอบ ให้ผ่อนปรนการซ้ำคู่ แต่เกมต้องเท่ากันเป๊ะ 100%
+            if (!bestMatches) {
+                for (let attempt = 0; attempt < 500; attempt++) {
+                    let gamesPlayed = {};
+                    players.forEach(p => { gamesPlayed[p] = 0; });
+                    let matches = [];
+                    let success = true;
+
+                    for (let m = 0; m < totalMatches; m++) {
+                        let available = players.filter(p => gamesPlayed[p] < targetG);
+                        available.sort(() => Math.random() - 0.5);
+                        available.sort((a,b) => gamesPlayed[a] - gamesPlayed[b]);
+
+                        if (available.length >= 4) {
+                            let pA = available[0], pB = available[1], pC = available[2], pD = available[3];
+                            matches.push({ p1: pA, p2: pB, o1: pC, o2: pD });
+                            gamesPlayed[pA]++; gamesPlayed[pB]++; gamesPlayed[pC]++; gamesPlayed[pD]++;
+                        } else {
+                            success = false; break;
+                        }
+                    }
+                    if (success) { bestMatches = matches; break; }
+                }
+            }
+
+            if (!bestMatches) {
+                alert('ไม่สามารถจัดตารางให้ลงตัวได้ โปรดลองเพิ่ม/ลดผู้เล่น');
+                return;
+            }
+
+            // การแบ่งรอบการแข่งขันและจัดสรรสนาม ไม่ให้ 1 คนแข่งพร้อมกัน 2 สนาม
+            let finalMatches = [];
+            let currentRound = 1;
+            let courtsAvailable = appState.courts;
+            let unassignedMatches = [...bestMatches];
+            
+            while (unassignedMatches.length > 0) {
+                let matchesThisRound = [];
+                let busyPlayers = new Set();
+                let toRemove = [];
+                
+                for (let i = 0; i < unassignedMatches.length; i++) {
+                    if (matchesThisRound.length >= courtsAvailable) break;
+                    let m = unassignedMatches[i];
+                    if (!busyPlayers.has(m.p1) && !busyPlayers.has(m.p2) && !busyPlayers.has(m.o1) && !busyPlayers.has(m.o2)) {
+                        matchesThisRound.push(m);
+                        busyPlayers.add(m.p1).add(m.p2).add(m.o1).add(m.o2);
+                        toRemove.push(i);
+                    }
+                }
+                
+                if (matchesThisRound.length === 0) {
+                    let m = unassignedMatches[0];
+                    matchesThisRound.push(m);
+                    toRemove.push(0);
+                }
+                
+                for (let i = 0; i < matchesThisRound.length; i++) {
+                    let m = matchesThisRound[i];
+                    finalMatches.push({
+                        id: 'm_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+                        round: currentRound, court: i + 1,
+                        p1: m.p1, p2: m.p2, o1: m.o1, o2: m.o2,
+                        score1: '', score2: '', status: 'waiting'
+                    });
+                }
+                
+                toRemove.sort((a,b) => b - a).forEach(idx => unassignedMatches.splice(idx, 1));
+                currentRound++;
+            }
+
+            appState.matches = finalMatches;
+            saveState(); 
+            renderMatches();
+            
+            alert(`สำเร็จ! ทุกคนจะได้แข่งคนละ ${targetG} เกมเท่ากัน (ระบบปรับคณิตศาสตร์ให้ลงสนาม 4 คนได้พอดี) และพยายามคัดกรองไม่ให้จับคู่ซ้ำเพื่อนเดิมอย่างยุติธรรมที่สุดครับ`);
+        }
+
+        // ==================== END NEW GENERATOR ====================
+
+        function updateManualDropdowns() {
+            const els = ['m-p1', 'm-p2', 'm-o1', 'm-o2'];
+            els.forEach(id => {
+                const select = document.getElementById(id);
+                if(select) {
+                    select.innerHTML = '<option value="">--เลือกผู้เล่น--</option>' + 
+                        appState.players.map(p => `<option value="${p}">${p}</option>`).join('');
+                }
+            });
+        }
+
+        function addManualMatch() {
+            const p1 = document.getElementById('m-p1').value, p2 = document.getElementById('m-p2').value;
+            const o1 = document.getElementById('m-o1').value, o2 = document.getElementById('m-o2').value;
+            const round = parseInt(document.getElementById('m-round').value) || 1;
+            const court = parseInt(document.getElementById('m-court').value) || 1;
+
+            if(!p1 || !p2 || !o1 || !o2) { alert('เลือกผู้เล่นไม่ครบครับ'); return; }
+            if(new Set([p1, p2, o1, o2]).size !== 4) { alert('ผู้เล่นในแมตช์ซ้ำกันครับ'); return; }
+
+            appState.matches.push({ id: 'm_' + Date.now(), round, court, p1, p2, o1, o2, score1: '', score2: '', status: 'waiting' });
+            saveState(); renderMatches(); alert('เพิ่มแมตช์เข้าตารางสำเร็จ!');
+        }
+
+        function deleteMatch(matchId) {
+            if(!confirm('ลบแมตช์นี้?')) return;
+            appState.matches = appState.matches.filter(m => m.id !== matchId);
+            saveState(); renderMatches();
+        }
+
+        function saveScore(matchId) {
+            const s1Val = document.getElementById(`s1-${matchId}`).value;
+            const s2Val = document.getElementById(`s2-${matchId}`).value;
+            if(s1Val === '' || s2Val === '') { alert('กรุณากรอกคะแนนให้ครบครับ'); return; }
+
+            const match = appState.matches.find(m => m.id === matchId);
+            if(match) {
+                match.score1 = parseInt(s1Val);
+                match.score2 = parseInt(s2Val);
+                match.status = 'done';
+                saveState(); renderMatches();
+            }
+        }
+
+        function editScore(matchId) {
+            const match = appState.matches.find(m => m.id === matchId);
+            if(match) { 
+                match.status = 'waiting'; 
+                saveState(); 
+                renderMatches(); 
+            }
+        }
+
+        function clearAllMatches() {
+            if(!confirm('ล้างตารางทั้งหมด? (รายชื่อยังอยู่)')) return;
+            appState.matches = []; saveState(); renderMatches();
+        }
+
+        function renderMatches() {
+            const container = document.getElementById('matchListContainer');
+            if(appState.matches.length === 0) {
+                container.innerHTML = `<div class="bg-gray-800 rounded-xl p-8 text-center text-gray-400">ยังไม่มีแมตช์ในระบบ</div>`;
+                return;
+            }
+
+            let roundsGroup = {};
+            appState.matches.forEach(m => {
+                if(!roundsGroup[m.round]) roundsGroup[m.round] = [];
+                roundsGroup[m.round].push(m);
+            });
+
+            let html = '';
+            Object.keys(roundsGroup).sort((a,b)=>a-b).forEach(rNum => {
+                html += `<div class="mb-6"><h3 class="text-sm font-bold text-emerald-400 mb-2">รอบที่ ${rNum}</h3><div class="grid grid-cols-1 gap-3">`;
+                roundsGroup[rNum].forEach(match => {
+                    const isDone = match.status === 'done';
+                    const statusClass = isDone ? 'border-emerald-500/60 bg-emerald-900/30' : 'border-gray-700 bg-gray-800';
+                    const courtBadgeClass = isDone ? 'text-emerald-300 border-emerald-500/50' : 'text-cyan-400 border-cyan-500/30';
+                    
+                    html += `
+                        <div class="border ${statusClass} rounded-xl p-4 shadow-lg flex flex-col md:flex-row justify-between items-center gap-4 transition">
+                            <div class="text-xs text-center min-w-[80px]">
+                                <span class="bg-gray-900 px-2 py-1 rounded-md font-semibold ${courtBadgeClass} block border mb-1">สนาม ${match.court}</span>
+                                ${isDone ? '<span class="text-[10px] text-emerald-400 font-bold"><i class="fa-solid fa-check-circle mr-1"></i>บันทึกแล้ว</span>' : '<span class="text-[10px] text-amber-500 font-bold animate-pulse">รอแข่งขัน</span>'}
+                            </div>
+                            
+                            <div class="flex-1 text-center md:text-right">
+                                <p class="text-white font-medium text-sm break-words">${match.p1} + ${match.p2}</p>
+                            </div>
+
+                            <div class="flex items-center space-x-2 bg-gray-900 p-2 rounded-xl border border-gray-700 mx-2">
+                                <input type="number" id="s1-${match.id}" value="${match.score1}" ${isDone ? 'disabled' : ''} class="w-12 h-9 bg-gray-800 border border-gray-600 rounded-lg text-center text-sm font-bold text-white focus:outline-none focus:border-emerald-500 disabled:opacity-60">
+                                <span class="text-xs font-bold text-gray-500 px-1">VS</span>
+                                <input type="number" id="s2-${match.id}" value="${match.score2}" ${isDone ? 'disabled' : ''} class="w-12 h-9 bg-gray-800 border border-gray-600 rounded-lg text-center text-sm font-bold text-white focus:outline-none focus:border-emerald-500 disabled:opacity-60">
+                            </div>
+
+                            <div class="flex-1 text-center md:text-left">
+                                <p class="text-white font-medium text-sm break-words">${match.o1} + ${match.o2}</p>
+                            </div>
+
+                            <div class="flex items-center space-x-2 min-w-[120px] justify-center md:justify-end no-print">
+                                ${!isDone ? `
+                                    <button onclick="saveScore('${match.id}')" class="bg-emerald-500 hover:bg-emerald-600 text-gray-900 px-3 py-1.5 rounded-lg text-xs font-bold transition"><i class="fa-solid fa-check mr-1"></i> บันทึก</button>
+                                ` : `
+                                    <button onclick="editScore('${match.id}')" class="bg-amber-500 hover:bg-amber-400 text-gray-900 px-3 py-1.5 rounded-lg text-xs font-bold transition"><i class="fa-solid fa-pen mr-1"></i> แก้ไข</button>
+                                `}
+                                <button onclick="deleteMatch('${match.id}')" class="text-gray-500 hover:text-red-400 p-2 text-xs transition"><i class="fa-solid fa-trash-can"></i></button>
+                            </div>
+                        </div>
+                    `;
+                });
+                html += `</div></div>`;
+            });
+            container.innerHTML = html;
+        }
+
+        function updateStats() {
+            document.getElementById('stat-players').innerText = appState.players.length;
+            document.getElementById('stat-courts').innerText = appState.courts;
+            document.getElementById('stat-total-matches').innerText = appState.matches.length;
+            document.getElementById('stat-done-matches').innerText = appState.matches.filter(m => m.status === 'done').length;
+        }
+
+        function renderLeaderboard() {
+            const body = document.getElementById('leaderboard-body');
+            let stats = {};
+            appState.players.forEach(p => stats[p] = { played: 0, won: 0, lost: 0, pointsScored: 0, diff: 0 });
+
+            appState.matches.forEach(m => {
+                if(m.status !== 'done') return;
+                
+                [m.p1, m.p2, m.o1, m.o2].forEach(p => { if(stats[p]) stats[p].played++; });
+
+                const s1 = parseInt(m.score1) || 0, s2 = parseInt(m.score2) || 0;
+                [m.p1, m.p2].forEach(p => { if(stats[p]) { stats[p].pointsScored += s1; stats[p].diff += (s1 - s2); }});
+                [m.o1, m.o2].forEach(p => { if(stats[p]) { stats[p].pointsScored += s2; stats[p].diff += (s2 - s1); }});
+
+                if(s1 > s2) {
+                    [m.p1, m.p2].forEach(p => { if(stats[p]) stats[p].won++; });
+                    [m.o1, m.o2].forEach(p => { if(stats[p]) stats[p].lost++; });
+                } else if(s2 > s1) {
+                    [m.o1, m.o2].forEach(p => { if(stats[p]) stats[p].won++; });
+                    [m.p1, m.p2].forEach(p => { if(stats[p]) stats[p].lost++; });
+                }
+            });
+
+            let rankArray = Object.keys(stats).map(name => {
+                let winPercent = stats[name].played > 0 ? ((stats[name].won / stats[name].played) * 100).toFixed(1) : 0;
+                return { name, ...stats[name], winPercent: parseFloat(winPercent) };
+            });
+
+            rankArray.sort((a, b) => b.won !== a.won ? b.won - a.won : b.winPercent !== a.winPercent ? b.winPercent - a.winPercent : b.diff !== a.diff ? b.diff - a.diff : b.pointsScored - a.pointsScored);
+
+            if(rankArray.length === 0) { body.innerHTML = `<tr><td colspan="8" class="text-center p-6 text-gray-500">ไม่มีสถิติ</td></tr>`; return; }
+
+            body.innerHTML = rankArray.map((row, idx) => {
+                let medal = idx === 0 ? '<i class="fa-solid fa-medal text-amber-400 text-lg"></i>' : 
+                            idx === 1 ? '<i class="fa-solid fa-medal text-slate-300 text-lg"></i>' :
+                            idx === 2 ? '<i class="fa-solid fa-medal text-amber-700 text-lg"></i>' : (idx + 1);
+                let diffColor = row.diff > 0 ? 'text-emerald-400' : row.diff < 0 ? 'text-red-400' : 'text-gray-400';
+                return `
+                    <tr class="hover:bg-gray-750/30 transition border-b border-gray-750">
+                        <td class="py-3 px-4 text-center font-bold text-gray-300">${medal}</td>
+                        <td class="py-3 px-4 font-semibold text-white">${row.name}</td>
+                        <td class="py-3 px-4 text-center font-medium">${row.played}</td>
+                        <td class="py-3 px-4 text-center font-medium text-emerald-400">${row.won}</td>
+                        <td class="py-3 px-4 text-center font-medium text-red-400">${row.lost}</td>
+                        <td class="py-3 px-4 text-center font-bold text-cyan-400">${row.winPercent}%</td>
+                        <td class="py-3 px-4 text-center font-bold ${diffColor}">${row.diff > 0 ? '+'+row.diff : row.diff}</td>
+                        <td class="py-3 px-4 text-center text-gray-400">${row.pointsScored}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        window.onload = initApp;
+    </script>
+</body>
+</html>
